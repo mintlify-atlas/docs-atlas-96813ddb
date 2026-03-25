@@ -1,0 +1,299 @@
+---
+title: Templates
+description: Configure EPG title, description, artwork, filler content, and conditional logic for team channels and event group channels.
+---
+
+Templates define how your EPG content looks — the titles, descriptions, and artwork for every programme in your guide. A single template can be reused across multiple teams or event groups.
+
+## What templates do
+
+When Teamarr generates EPG, it uses templates to produce XMLTV programme entries. Each template specifies:
+
+- **Title, subtitle, and description formats** using variables like `{team_name}`, `{opponent}`, `{game_time}`
+- **Artwork URL** for programme thumbnails
+- **Filler content** for pregame, postgame, and idle periods (team templates)
+- **Conditional logic** to vary descriptions based on game context
+- **XMLTV metadata** such as categories and broadcast flags
+
+## Team templates vs event templates
+
+Choose the template type based on which EPG workflow you are using. The type cannot be changed after creation.
+
+<Tabs>
+  <Tab title="Team templates">
+    Team templates are for **persistent channels dedicated to a single team**.
+
+    - The channel exists 24/7 regardless of whether a game is scheduled
+    - Content is written from the team's perspective: `{team_name}` is always your team, `{opponent}` is always the other side
+    - Supports `.next` and `.last` suffixes for referencing upcoming and previous games
+    - Filler content (pregame, postgame, idle) keeps the channel populated when no game is live
+    - Assigned directly to teams on the **Teams** page
+
+    **Best for:** Detroit Lions channel, LA Lakers channel, regional sports network style setups.
+
+    **Variable context available:**
+
+    | Context | Suffix | Example variable | Use case |
+    |---------|--------|-----------------|----------|
+    | Current game | (none) | `{opponent}` | Live programme during a game |
+    | Next game | `.next` | `{opponent.next}` | Pregame and idle content |
+    | Last game | `.last` | `{opponent.last}` | Postgame recaps |
+  </Tab>
+  <Tab title="Event templates">
+    Event templates are for **dynamic channels created per game**.
+
+    - Channels are created when a matching stream appears, and removed after the game ends
+    - No team viewpoint — variables are positional: `{home_team}` and `{away_team}`
+    - No `.next` or `.last` suffixes needed (the channel only covers one event)
+    - No idle filler needed (there is no channel when there is no game)
+    - Assigned to event groups via the subscription template assignment system
+
+    **Best for:** IPTV streams with game-specific names like "NFL: Bills vs Dolphins".
+
+    **Variable context available:**
+
+    | Context | Suffix | Example variable |
+    |---------|--------|------------------|
+    | Current event | (none) | `{home_team}`, `{away_team}`, `{venue}` |
+  </Tab>
+</Tabs>
+
+<CardGroup cols={2}>
+  <Card title="Use team templates when" icon="users">
+    You want dedicated 24/7 channels for specific teams and need filler content, `.next`/`.last` context, and team-perspective descriptions.
+  </Card>
+  <Card title="Use event templates when" icon="calendar">
+    Your IPTV provider has game-specific streams and channels should appear and disappear with live events.
+  </Card>
+</CardGroup>
+
+## Template form tabs
+
+The template editor is organized into five tabs:
+
+| Tab | Purpose |
+|-----|---------|
+| **Basic Info** | Template name and event duration settings |
+| **Defaults** | Title, subtitle, description(s), artwork URL, and channel name/logo (event templates only) |
+| **Conditions** | Priority-based rules that substitute a different description based on game context (team templates only) |
+| **Fillers** | Pregame, postgame, and idle programmes with their own title/description/artwork (team templates only) |
+| **Other EPG Options** | XMLTV categories, tags (new/live/date), and video quality metadata |
+
+## Variables
+
+Templates use variables in curly braces that are replaced with real data at generation time:
+
+```text
+{team_name} vs {opponent} at {venue}
+→ "Detroit Lions vs Chicago Bears at Ford Field"
+```
+
+```text
+{away_team} @ {home_team} — {game_time}
+→ "Buffalo Bills @ Miami Dolphins — 1:00 PM ET"
+```
+
+```text
+Next up: {opponent.next} on {game_date.next}
+→ "Next up: Green Bay Packers on Sun Dec 1"
+```
+
+```text
+{team_name} {result_text.last} the {opponent.last} {final_score.last}
+→ "Detroit Lions defeated the Chicago Bears 24-17"
+```
+
+<Tip>
+  The full list of 194 variables across 17 categories is available in the Variables reference. Variables cover game details, team records, venue, broadcast, odds, standings, and more.
+</Tip>
+
+## Filler content
+
+Team templates support three types of filler to keep channels populated when no live game is running:
+
+| Filler | When it shows |
+|--------|---------------|
+| **Pregame** | The configurable window of hours before the game starts |
+| **Postgame** | After the game ends until midnight (or until the next programme) |
+| **Idle** | Days when no game is scheduled at all |
+
+Each filler has its own title, subtitle, description, and artwork URL. Filler content supports the same variables as the main programme, including `.next` and `.last` suffixes.
+
+**Example idle description:**
+```text
+No game today. Next: {game_date.next} vs {opponent.next} at {venue.next}
+→ "No game today. Next: Sun Dec 1 vs Green Bay Packers at Ford Field"
+```
+
+## Conditions system
+
+Conditions let team templates show different descriptions based on what is happening around the game. Instead of a single static description, you define multiple options each with a priority and a trigger.
+
+Teamarr evaluates all conditions and selects the highest-priority match (lowest number wins). If multiple conditions match at the same priority, one is chosen at random — useful for variety.
+
+**Priority ranges:**
+
+| Priority | Purpose |
+|----------|---------|
+| 1–49 | High-priority conditions (rare situations like playoffs) |
+| 50–99 | Normal conditions (home/away, streaks, broadcast) |
+| 100 | Default fallback — always matches |
+
+**Available condition types:**
+
+<AccordionGroup>
+  <Accordion title="Home / Away">
+    `is_home` — team is playing at home
+
+    `is_away` — team is playing on the road
+
+    ```json
+    {"condition": "is_home", "priority": 50, "template": "{team_name} hosts {opponent} at {venue}"}
+    {"condition": "is_away", "priority": 50, "template": "{team_name} travels to face {opponent}"}
+    ```
+  </Accordion>
+  <Accordion title="Streaks">
+    `win_streak` — team is on a winning streak of at least N games
+
+    `loss_streak` — team is on a losing streak of at least N games
+
+    ```json
+    {"condition": "win_streak", "condition_value": "5", "priority": 10, "template": "{team_name} riding a {win_streak}-game win streak!"}
+    {"condition": "loss_streak", "condition_value": "3", "priority": 20, "template": "{team_name} looking to snap a {loss_streak}-game skid"}
+    ```
+  </Accordion>
+  <Accordion title="Rankings (college)">
+    `is_ranked` — team is ranked (top 25)
+
+    `is_ranked_opponent` — opponent is ranked (top 25)
+
+    `is_ranked_matchup` — both teams are ranked
+
+    `is_top_ten_matchup` — both teams are in the top 10
+
+    ```json
+    {"condition": "is_top_ten_matchup", "priority": 5, "template": "Top 10 showdown! {team_rank_display} {team_name} vs {opponent_rank_display} {opponent}"}
+    {"condition": "is_ranked_matchup", "priority": 15, "template": "Ranked matchup: {team_rank_display} {team_name} vs {opponent_rank_display} {opponent}"}
+    ```
+  </Accordion>
+  <Accordion title="Season type">
+    `is_playoff` — postseason game
+
+    `is_preseason` — preseason or exhibition game
+
+    ```json
+    {"condition": "is_playoff", "priority": 5, "template": "PLAYOFF: {team_name} vs {opponent}"}
+    {"condition": "is_preseason", "priority": 50, "template": "Preseason: {team_name} vs {opponent}"}
+    ```
+  </Accordion>
+  <Accordion title="Conference, broadcast, and odds">
+    `is_conference_game` — both teams are in the same conference (college)
+
+    `is_national_broadcast` — game is on ABC, CBS, NBC, FOX, ESPN, TNT, or TBS
+
+    `has_odds` — betting odds are available
+
+    `opponent_name_contains` — opponent name contains a specific string (case-insensitive)
+
+    ```json
+    {"condition": "is_national_broadcast", "priority": 60, "template": "{team_name} vs {opponent} on {broadcast_network}"}
+    {"condition": "has_odds", "priority": 70, "template": "{team_name} ({odds_spread}) vs {opponent}. O/U: {odds_over_under}"}
+    {"condition": "opponent_name_contains", "condition_value": "Packers", "priority": 20, "template": "Rivalry game: {team_name} vs {opponent}"}
+    ```
+  </Accordion>
+</AccordionGroup>
+
+<Note>
+  Always include at least one condition at priority 100 as a default fallback. Without a default, events that match no conditions will produce an empty description.
+</Note>
+
+## Template assignments
+
+### For team templates
+
+Assign a team template directly on the **Teams** page. Click the template dropdown in a team's row, or select multiple teams and bulk-assign.
+
+### For event templates
+
+Event template assignment uses a priority-based subscription system configured in **Event Groups > Global Defaults > Template Assignments**:
+
+| Rule specificity | Example | Priority |
+|-----------------|---------|----------|
+| League-specific | NHL, AHL → "NHL Premium" template | Highest |
+| Sport-specific | Soccer → "Soccer HD" template | Mid |
+| Default (no sport/league) | Everything else → "Default" template | Lowest |
+
+The most specific rule wins. An individual event group can also set a per-group template override that takes absolute priority over all subscription rules.
+
+**Example resolution:**
+
+For an AHL event:
+1. Is there a league-specific rule for AHL? **Yes** — use "NHL Premium".
+
+For a Premier League event:
+1. Is there a league rule for Premier League? **No.**
+2. Is there a sport rule for Soccer? **Yes** — use "Soccer HD".
+
+For an MLB event:
+1. Is there a league rule for MLB? **No.**
+2. Is there a sport rule for Baseball? **No.**
+3. Use the default template.
+
+## Real examples
+
+<AccordionGroup>
+  <Accordion title="Detroit Lions team template">
+    A complete conditions set for an NFL team template:
+
+    ```json
+    [
+      {"condition": "is_playoff", "priority": 5, "template": "PLAYOFF: {team_name} vs {opponent}"},
+      {"condition": "win_streak", "condition_value": "5", "priority": 15, "template": "{team_name} riding a {win_streak}-game win streak vs {opponent}"},
+      {"condition": "is_national_broadcast", "priority": 60, "template": "{team_name} vs {opponent} on {broadcast_network}"},
+      {"condition": "is_home", "priority": 70, "template": "{team_name} hosts {opponent} at {venue}"},
+      {"condition": "is_away", "priority": 70, "template": "{team_name} travels to face {opponent}"},
+      {"priority": 100, "template": "{team_name} vs {opponent}"}
+    ]
+    ```
+
+    **Idle filler description:**
+    ```text
+    No game today. Next up: {game_date.next} vs {opponent.next} at {venue.next}
+    ```
+
+    **Pregame filler description:**
+    ```text
+    Coming up: {team_name} vs {opponent.next} — {game_time.next} at {venue.next}
+    ```
+
+    **Postgame filler description:**
+    ```text
+    {team_name} {result_text.last} the {opponent.last} {final_score.last}
+    ```
+  </Accordion>
+  <Accordion title="UFC event template">
+    An event template for MMA programming:
+
+    **Title:**
+    ```text
+    {event_title} - {card_segment_display}
+    ```
+
+    **Description:**
+    ```text
+    {matchup}. Main card at {main_card_time}. {bout_count} total bouts.
+    ```
+
+    Because UFC streams use fighter names rather than team names, configure the **Fighters** custom regex extractor on the event group so the classifier correctly identifies both fighters.
+  </Accordion>
+  <Accordion title="Community templates (Gracenote-accurate)">
+    The community has contributed production-ready templates designed to match real Gracenote EPG formatting as closely as possible, with dynamic artwork via Game Thumbs.
+
+    These templates include:
+    - Gracenote-accurate title and description formats
+    - Dynamic matchup thumbnails showing team logos, scores, and broadcast badges
+    - Full filler content for pregame, postgame, and idle periods
+
+    To use them, download the JSON file, replace `<game-thumbs-base-url>` with your Game Thumbs instance URL, then go to **Templates > Import** and select the file.
+  </Accordion>
+</AccordionGroup>

@@ -1,0 +1,105 @@
+---
+title: Teams
+description: Set up persistent team channels with team-based EPG. Import teams, assign templates, and generate a 24/7 guide populated with each team's schedule.
+---
+
+Team-based EPG creates one persistent channel per team. Each channel stays in your guide around the clock and gets populated with the team's schedule — upcoming games, live events, and recent results.
+
+## How it works
+
+Team channels are always on. Instead of appearing and disappearing with live streams, a team channel shows whatever is appropriate at any given moment:
+
+- **Pregame** filler in the hours before a game starts
+- **Live event** programme during the game itself
+- **Postgame** filler after the final whistle until midnight
+- **Idle** filler on days when no game is scheduled
+
+The three-step workflow:
+
+<Steps>
+  <Step title="Import teams from the league cache">
+    Browse sports and leagues, select the teams you want, and import them into Teamarr.
+  </Step>
+  <Step title="Assign a team template to each team">
+    Templates control how titles, descriptions, and artwork are formatted. Each team needs one assigned.
+  </Step>
+  <Step title="Generate EPG">
+    Teamarr fetches each team's schedule and writes XMLTV programmes using the assigned template.
+  </Step>
+</Steps>
+
+## Importing teams
+
+Go to **Teams > Import** to browse the league cache by sport.
+
+<Steps>
+  <Step title="Expand a sport">
+    Click any sport in the list to see its leagues. The badge next to each sport shows how many leagues have cached teams.
+  </Step>
+  <Step title="Select a league">
+    Click a league to reveal its available teams.
+  </Step>
+  <Step title="Choose teams">
+    Select teams individually, or click **Select All** to grab the entire league at once.
+  </Step>
+  <Step title="Import">
+    Click **Import Selected**. The teams appear in the Teams table immediately.
+  </Step>
+</Steps>
+
+<Note>
+  Leagues showing 0 teams haven't had their cache refreshed yet. Use the cache refresh button in **Settings > System** to pull the latest team data from providers.
+</Note>
+
+## Managing teams
+
+The Teams table lists all imported teams. Each row shows:
+
+| Column | Description |
+|--------|-------------|
+| **Team** | Team name with logo |
+| **League** | League the team belongs to |
+| **Template** | Assigned template — click to change |
+| **Channel** | Dispatcharr channel ID if the channel has been synced |
+| **Status** | Active (has upcoming games) or inactive |
+
+### Assigning templates
+
+Each team requires a **team template** before EPG can be generated for it. Click the template dropdown in any team's row to assign one. To apply the same template to several teams at once, select multiple rows and use the bulk-assign action.
+
+<Tip>
+  Team templates support `.next` and `.last` variable suffixes for referencing upcoming and previous games. This is what lets you write pregame content like "Next up: {opponent.next} at {game_time.next}" and postgame content like "{team_name} {result_text.last} the {opponent.last}".
+</Tip>
+
+### Schedule days
+
+Configure how many days ahead to fetch each team's schedule in **Settings > Teams**. Available options are 7, 14, 30, 60, or 90 days. The default is 30 days.
+
+More days ahead means more upcoming programmes in the EPG and more populated `.next` context for templates, but generation will take longer when you have many teams.
+
+## Team channels in Dispatcharr
+
+When Dispatcharr integration is configured, Teamarr creates and manages a channel for each team automatically:
+
+<CardGroup cols={2}>
+  <Card title="Channel names" icon="tag">
+    Names use the channel name format defined in the assigned team template.
+  </Card>
+  <Card title="Channel logos" icon="image">
+    Logos are pulled from the team's logo URL in the league cache.
+  </Card>
+  <Card title="Group and profiles" icon="layout-grid">
+    Channels are assigned to the channel group and profiles configured in Settings.
+  </Card>
+  <Card title="Channel numbers" icon="hash">
+    Numbers follow the configured numbering mode — auto-sequential or manual.
+  </Card>
+</CardGroup>
+
+## Channel lifecycle
+
+Team channels are persistent by design. Unlike event group channels that appear and disappear with live streams, a team channel is created once and stays in Dispatcharr indefinitely.
+
+On days with no game, the channel shows idle filler content rather than going blank. This means your guide always has something meaningful to display — a countdown to the next game, a recap of the last one, or a simple off-air slate — depending on how your template's filler content is configured.
+
+If a team is removed from Teamarr, its channel can be cleaned up from Dispatcharr through the channel management workflow.

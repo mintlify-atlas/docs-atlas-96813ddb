@@ -1,0 +1,97 @@
+---
+title: Data Providers
+description: How Teamarr's priority-based provider system fetches sports data, and the SportsProvider interface all providers implement.
+---
+
+Teamarr uses a priority-based provider system to fetch sports data. When resolving events or teams for a league, providers are tried in priority order — the one with the lowest priority number is used first.
+
+All providers implement the `SportsProvider` interface and are registered in `teamarr/providers/__init__.py`.
+
+## Provider chain
+
+```
+Request for league data
+        │
+        ▼
+  ProviderRegistry.get_for_league(league)
+        │
+        ├── ESPN (priority 0)         → supports? → Yes → use ESPN
+        ├── MLB Stats (priority 40)   → supports? → Yes → use MLB Stats
+        ├── HockeyTech (priority 50)  → supports? → Yes → use HockeyTech
+        └── TSDB (priority 100)       → supports? → Yes → use TSDB
+```
+
+## Provider summary
+
+| Provider | Priority | Leagues covered | Auth | Rate limit |
+|----------|----------|-----------------|------|------------|
+| [ESPN](/reference/provider-espn) | 0 | 52 pre-configured + 240+ soccer | None (public API) | Generous (DNS is usually the bottleneck) |
+| [MLB Stats](/reference/provider-mlbstats) | 40 | 5 (MiLB) | None (public API) | None observed |
+| [HockeyTech](/reference/provider-hockeytech) | 50 | 14 | Public client keys | None observed |
+| [TSDB](/reference/provider-tsdb) | 100 | 11 | API key in URL path | 30/min free, 100/min premium |
+
+## SportsProvider interface
+
+All providers implement these methods, defined in `teamarr/core/interfaces.py`:
+
+| Method | Required | Description |
+|--------|----------|-------------|
+| `name` | Yes | Provider identifier (e.g., `"espn"`) |
+| `supports_league(league)` | Yes | Whether this provider handles the given league code |
+| `get_events(league, date)` | Yes | All events for a league on a specific date |
+| `get_team_schedule(team_id, league, days_ahead)` | Yes | Upcoming schedule for a specific team |
+| `get_team(team_id, league)` | Yes | Team details by ID |
+| `get_event(event_id, league)` | Yes | Single event by ID |
+| `get_team_stats(team_id, league)` | No | Detailed team statistics |
+| `get_league_teams(league)` | No | All teams in a league (used by cache refresh) |
+| `get_supported_leagues()` | No | List of supported league codes |
+
+## League mapping format
+
+Each league in `schema.sql` maps to a provider via the `provider` and `provider_league_id` columns. The format of `provider_league_id` varies by provider:
+
+| Provider | Format | Example |
+|----------|--------|---------|
+| ESPN | `sport/league` | `football/nfl`, `soccer/eng.1` |
+| MLB Stats | `sport_id` | `11` (Triple-A) |
+| HockeyTech | `client_code` | `ohl`, `ahl` |
+| TSDB | `league_id` | `4460` (IPL) |
+
+## Design principles
+
+<CardGroup cols={2}>
+  <Card title="No direct DB access" icon="database">
+    Providers receive configuration via dependency injection at instantiation time. Database access stays at the factory boundary in `teamarr/providers/__init__.py`.
+  </Card>
+  <Card title="Lazy initialization" icon="clock">
+    Providers are created on-demand via factory functions. A provider is only instantiated when first needed.
+  </Card>
+  <Card title="Thread-safe HTTP clients" icon="shield">
+    All providers use connection pooling with configurable limits to handle concurrent requests safely.
+  </Card>
+  <Card title="Exponential backoff" icon="rotate">
+    All providers retry with jitter on failure. Base delay 0.5s, capped at 10s. Rate limit (429) responses use a longer backoff: 5s base, capped at 60s, respecting `Retry-After` headers.
+  </Card>
+</CardGroup>
+
+## Provider registration
+
+Providers are registered in `teamarr/providers/__init__.py` using `ProviderRegistry.register()`. This is the single place where providers are configured:
+
+```python
+ProviderRegistry.register(
+    name="espn",
+    provider_class=ESPNProvider,
+    factory=_create_espn_provider,
+    priority=0,
+    enabled=True,
+)
+```
+
+To add a new provider:
+
+1. Create a provider module under `teamarr/providers/newprovider/`.
+2. Register it in `teamarr/providers/__init__.py` with a factory function and priority.
+3. Add league configuration to the `leagues` table in `teamarr/database/schema.sql`.
+
+The rest of the system automatically discovers and uses registered providers.

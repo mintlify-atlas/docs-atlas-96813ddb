@@ -1,0 +1,112 @@
+{
+  "projectType": "saas",
+  "projectName": "Teamarr",
+  "projectDescription": "A self-hosted sports EPG generator that pulls live schedules from ESPN, HockeyTech, MLB Stats, and TheSportsDB to create rich XMLTV guides for IPTV team and event channels in Dispatcharr.",
+  "theme": "aspen",
+  "primaryColor": "#1a7f5e",
+  "lightColor": "#d1fae5",
+  "darkColor": "#064e3b",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "User Guide",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "installation",
+              "dispatcharr-integration"
+            ]
+          },
+          {
+            "group": "Core Workflows",
+            "pages": [
+              "teams",
+              "event-groups",
+              "templates",
+              "epg-generation"
+            ]
+          },
+          {
+            "group": "Configuration",
+            "pages": [
+              "settings",
+              "detection-library",
+              "channels"
+            ]
+          },
+          {
+            "group": "Help",
+            "pages": [
+              "troubleshooting",
+              "upgrading"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Reference",
+        "groups": [
+          {
+            "group": "Template Variables",
+            "pages": [
+              "reference/variables-overview",
+              "reference/variables-full"
+            ]
+          },
+          {
+            "group": "Supported Leagues",
+            "pages": [
+              "reference/supported-leagues"
+            ]
+          },
+          {
+            "group": "Data Providers",
+            "pages": [
+              "reference/providers",
+              "reference/provider-espn",
+              "reference/provider-hockeytech",
+              "reference/provider-mlbstats",
+              "reference/provider-tsdb"
+            ]
+          },
+          {
+            "group": "Architecture & Deployment",
+            "pages": [
+              "reference/architecture",
+              "reference/deployment",
+              "reference/api"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "330+ leagues across 13 sports including NFL, NBA, NHL, MLB, EPL, UFC, and 240+ auto-discovered soccer leagues",
+    "Two EPG workflows: team-based (dedicated persistent channels per team) and event-based (ephemeral channels per game)",
+    "193 template variables for fully customizable channel names and EPG descriptions with records, scores, standings, and broadcasts",
+    "Automatic Dispatcharr integration: creates, updates, and deletes channels with drift detection and self-healing sync",
+    "Priority-based provider chain (ESPN → MLB Stats → HockeyTech → TSDB) with exponential backoff and rate-limit handling",
+    "Flexible stream matching with fuzzy logic, team aliases, league/sport hints, and configurable regex extractors",
+    "Cron-based scheduled generation, Docker deployment, and SQLite database with automatic schema migrations"
+  ],
+  "publicApiSurface": [
+    "GET /api/v1/epg/xmltv — XMLTV EPG feed",
+    "POST /api/v1/epg/generate — Trigger EPG generation",
+    "GET /api/v1/teams — List configured teams",
+    "POST /api/v1/teams — Add teams",
+    "GET /api/v1/channels — List event channels",
+    "GET /api/v1/groups — List event groups",
+    "GET /api/v1/templates — List templates",
+    "POST /api/v1/templates — Create template",
+    "GET /api/v1/variables — List template variables",
+    "GET /api/v1/settings — Get application settings",
+    "POST /api/v1/cache/refresh — Refresh league/team cache",
+    "GET /api/v1/health — Health check",
+    "GET /api/v1/stats — Generation statistics",
+    "GET /api/v1/dispatcharr/status — Dispatcharr connection status"
+  ]
+}

@@ -1,0 +1,622 @@
+---
+title: REST API
+description: Complete REST API reference for Teamarr. All endpoints are under /api/v1/ unless noted.
+---
+
+All endpoints are prefixed with `/api/v1/` unless otherwise noted. The API base URL is `http://<host>:9195`.
+
+<Note>
+Interactive API docs are available at `http://<host>:9195/docs` (Swagger UI) and `http://<host>:9195/redoc` (ReDoc) when the container is running.
+</Note>
+
+---
+
+## Health
+
+### `GET /health`
+
+Health check with startup state. No `/api/v1/` prefix — this endpoint is always available, even during startup.
+
+<ResponseField name="status" type="string">
+  `"healthy"` when fully started, `"starting"` during startup phases.
+</ResponseField>
+
+<ResponseField name="version" type="string">
+  Application version string.
+</ResponseField>
+
+<ResponseField name="startup" type="object">
+  Startup phase info including `phase` (e.g., `READY`, `REFRESHING_CACHE`) and `is_ready` boolean.
+</ResponseField>
+
+```json Example response (healthy)
+{
+  "status": "healthy",
+  "version": "2.3.1",
+  "startup": { "phase": "READY", "is_ready": true }
+}
+```
+
+---
+
+## EPG
+
+### `POST /api/v1/epg/generate`
+
+Run a full EPG generation. Handles M3U refresh, team and event group processing, XMLTV output, Dispatcharr integration, channel lifecycle, and reconciliation. Returns 409 if a generation is already running.
+
+<ResponseField name="programmes_count" type="integer">
+  Total XMLTV programmes generated.
+</ResponseField>
+<ResponseField name="teams_processed" type="integer">
+  Number of team EPGs processed.
+</ResponseField>
+<ResponseField name="duration_seconds" type="float">
+  Total generation time.
+</ResponseField>
+<ResponseField name="run_id" type="integer">
+  Processing run ID for stats lookup.
+</ResponseField>
+<ResponseField name="match_stats" type="object">
+  Stream matching summary: `streams_fetched`, `streams_matched`, `streams_unmatched`, `match_rate`.
+</ResponseField>
+
+### `GET /api/v1/epg/generate/stream`
+
+Run EPG generation with real-time progress via Server-Sent Events. Connect with `EventSource`. The generation starts immediately — the stream delivers progress updates and a final status event. Returns 409 via SSE if already running.
+
+### `GET /api/v1/epg/generate/status`
+
+Poll current EPG generation progress. Use this if SSE is not available.
+
+<ResponseField name="in_progress" type="boolean">
+  Whether generation is currently running.
+</ResponseField>
+<ResponseField name="status" type="string">
+  `starting` | `progress` | `complete` | `error` | `idle`
+</ResponseField>
+<ResponseField name="percent" type="integer">
+  Progress percentage (0–100). Monotonically increasing.
+</ResponseField>
+<ResponseField name="phase" type="string">
+  Current phase: `teams`, `groups`, `saving`, `complete`.
+</ResponseField>
+<ResponseField name="message" type="string">
+  Human-readable progress message.
+</ResponseField>
+
+### `POST /api/v1/epg/generate/cancel`
+
+Request cancellation of the running generation. The run stops at the next phase boundary. Returns 409 if no generation is in progress.
+
+### `GET /api/v1/epg/xmltv`
+
+Serve the most recently generated XMLTV file. Returns `application/xml`. Use this URL as the EPG source in Dispatcharr: `http://<host>:9195/api/v1/epg/xmltv`.
+
+### `GET /api/v1/epg/analysis`
+
+Analyze the current EPG for issues. Returns channel counts (team vs event), programme counts by type (events, pregame, postgame, idle), date range, unreplaced template variables, and coverage gaps between programmes.
+
+### `GET /api/v1/epg/content`
+
+Return raw XMLTV content as text for preview.
+
+<ParamField query="max_lines" type="integer" default="2000">
+  Maximum lines to return. Set to `0` for the full file (up to 100,000 lines).
+</ParamField>
+
+### `GET /api/v1/epg/match-stats`
+
+Get stream matching statistics summary for a generation run.
+
+<ParamField query="run_id" type="integer">
+  Processing run ID. Defaults to the latest run.
+</ParamField>
+
+### `GET /api/v1/epg/matched-streams`
+
+List streams that were successfully matched to events in a generation run.
+
+<ParamField query="run_id" type="integer">
+  Processing run ID (defaults to latest).
+</ParamField>
+<ParamField query="group_id" type="integer">
+  Filter by event group ID.
+</ParamField>
+<ParamField query="limit" type="integer" default="500">
+  Max results (1–10,000).
+</ParamField>
+
+### `GET /api/v1/epg/failed-matches`
+
+List streams that failed to match in a generation run. Failure reasons: `unmatched`, `excluded_league`, `exception`.
+
+<ParamField query="reason" type="string">
+  Filter by failure reason.
+</ParamField>
+
+### `GET /api/v1/epg/events/search`
+
+Search events for use in the manual match correction UI.
+
+<ParamField query="league" type="string">
+  Filter by league code (e.g., `nfl`, `nba`).
+</ParamField>
+<ParamField query="team" type="string">
+  Search by team name (partial match).
+</ParamField>
+<ParamField query="target_date" type="string">
+  Date in `YYYY-MM-DD` format. Defaults to today.
+</ParamField>
+
+### `POST /api/v1/epg/streams/correct`
+
+Manually correct an incorrect or failed stream match. User corrections are never auto-purged and take priority over algorithmic matching.
+
+### `DELETE /api/v1/epg/streams/correct/{group_id}/{stream_id}`
+
+Remove a user correction. The stream will be re-matched algorithmically on the next generation.
+
+### `GET /api/v1/epg/streams/corrections`
+
+List all user-corrected stream matches.
+
+<ParamField query="group_id" type="integer">
+  Filter by group ID.
+</ParamField>
+
+### `POST /api/v1/epg/streams/match`
+
+Batch match streams to events using the fingerprint cache. Returns match results, cache hit rate, and per-stream details.
+
+### `GET /api/v1/game-data-cache/stats`
+
+Get statistics for the game data cache (schedules, scores, event data from providers).
+
+### `POST /api/v1/game-data-cache/clear`
+
+Clear the game data cache. Forces fresh data from ESPN and TheSportsDB on the next generation. Does not affect the Team & League Directory or stream match cache.
+
+---
+
+## Teams
+
+### `GET /api/v1/teams`
+
+List all teams.
+
+<ParamField query="active_only" type="boolean" default="false">
+  Return only active teams.
+</ParamField>
+
+### `POST /api/v1/teams`
+
+Create a new team. Returns 409 if the `channel_id` or `provider/team_id/sport` combination already exists.
+
+### `GET /api/v1/teams/{team_id}`
+
+Get a single team by ID.
+
+### `PUT /api/v1/teams/{team_id}` / `PATCH /api/v1/teams/{team_id}`
+
+Full or partial update of a team.
+
+### `DELETE /api/v1/teams/{team_id}`
+
+Delete a team and its associated XMLTV content. Returns 204.
+
+### `POST /api/v1/teams/bulk-import`
+
+Bulk import teams from the cache. Handles soccer consolidation (same team, multiple competitions) and deduplication.
+
+```json Request body
+{
+  "teams": [
+    {
+      "team_name": "Chicago Bulls",
+      "team_abbrev": "CHI",
+      "provider": "espn",
+      "provider_team_id": "4",
+      "league": "nba",
+      "sport": "basketball",
+      "logo_url": "https://..."
+    }
+  ]
+}
+```
+
+<ResponseField name="imported" type="integer">New teams created.</ResponseField>
+<ResponseField name="updated" type="integer">Teams that had new leagues added.</ResponseField>
+<ResponseField name="skipped" type="integer">Teams already in the database, unchanged.</ResponseField>
+
+### `POST /api/v1/teams/bulk-channel-id`
+
+Bulk update channel IDs using a format template. Supported variables: `{team_name_pascal}`, `{team_abbrev}`, `{team_name}`, `{provider_team_id}`, `{league_id}`, `{league}`, `{sport}`.
+
+---
+
+## Event groups
+
+### `GET /api/v1/groups`
+
+List all event EPG groups.
+
+<ParamField query="include_disabled" type="boolean" default="false">
+  Include disabled groups.
+</ParamField>
+<ParamField query="include_stats" type="boolean" default="false">
+  Include per-group channel counts.
+</ParamField>
+
+### `POST /api/v1/groups`
+
+Create a new event group. Key fields: `name`, `m3u_account_id`, `m3u_group_id`, `duplicate_event_handling` (`consolidate` | `separate` | `ignore`), `overlap_handling` (`add_stream` | `add_only` | `create_all` | `skip`).
+
+### `GET /api/v1/groups/{group_id}`
+
+Get a single group by ID.
+
+### `PUT /api/v1/groups/{group_id}` / `PATCH /api/v1/groups/{group_id}`
+
+Update a group. Use `clear_*` boolean flags to explicitly set nullable fields to NULL (e.g., `clear_stream_timezone: true`).
+
+### `DELETE /api/v1/groups/{group_id}`
+
+Delete a group and its channels. Returns 204.
+
+### `POST /api/v1/groups/bulk`
+
+Create multiple groups from M3U groups in a single request.
+
+### `PUT /api/v1/groups/bulk`
+
+Apply shared settings to multiple groups at once.
+
+### `POST /api/v1/groups/{group_id}/preview`
+
+Test stream matching for a group without persisting results. Returns match details for inspection.
+
+---
+
+## Channels
+
+<Note>
+All channel endpoints are under `/api/v1/channels/`.
+</Note>
+
+### `GET /api/v1/channels/managed`
+
+List all managed channels tracked by Teamarr.
+
+<ParamField query="group_id" type="integer">
+  Filter by source group.
+</ParamField>
+<ParamField query="sport" type="string">
+  Filter by sport (e.g., `basketball`).
+</ParamField>
+<ParamField query="league" type="string">
+  Filter by league code (e.g., `nba`).
+</ParamField>
+<ParamField query="include_deleted" type="boolean" default="false">
+  Include channels marked as deleted.
+</ParamField>
+
+### `GET /api/v1/channels/managed/{channel_id}`
+
+Get a single managed channel by its Teamarr DB ID.
+
+### `DELETE /api/v1/channels/managed/{channel_id}`
+
+Delete a managed channel. Removes from Dispatcharr (if configured) and marks as deleted in the DB.
+
+### `GET /api/v1/channels/pending-deletions`
+
+List channels that are past their scheduled delete time and waiting for deletion.
+
+### `GET /api/v1/channels/history/{channel_id}`
+
+Get the history of changes for a managed channel.
+
+### `POST /api/v1/channels/sync`
+
+Trigger lifecycle sync: create channels that are due and delete expired channels. Requires Dispatcharr to be configured.
+
+### `GET /api/v1/channels/reconciliation/status`
+
+Detect inconsistencies between the local DB and Dispatcharr without making changes. Returns issues by type: `orphan_teamarr`, `orphan_dispatcharr`, `duplicate`, `drift`.
+
+### `POST /api/v1/channels/reconciliation/fix`
+
+Run reconciliation with optional auto-fix.
+
+<ParamField body="auto_fix" type="boolean" default="false">
+  Automatically fix issues flagged as `auto_fixable`.
+</ParamField>
+
+### `GET /api/v1/channels/reset`
+
+Preview all Teamarr-created channels (`teamarr-event-*` tvg_id) that would be deleted by a reset.
+
+### `POST /api/v1/channels/reset`
+
+Delete all Teamarr-created channels from Dispatcharr and clear the managed channels table. **Destructive.** Returns 409 if EPG generation is in progress.
+
+### `DELETE /api/v1/channels/dispatcharr/{channel_id}`
+
+Delete a channel directly from Dispatcharr by its Dispatcharr ID. Use this for orphan channels that exist in Dispatcharr but are not tracked by Teamarr.
+
+---
+
+## Templates
+
+### `GET /api/v1/templates`
+
+List all templates with usage counts.
+
+### `POST /api/v1/templates`
+
+Create a new template. Returns 409 if the name already exists.
+
+### `GET /api/v1/templates/{template_id}`
+
+Get a template by ID with all JSON fields parsed.
+
+### `PUT /api/v1/templates/{template_id}`
+
+Update a template.
+
+### `DELETE /api/v1/templates/{template_id}`
+
+Delete a template. Returns 204.
+
+---
+
+## Variables
+
+### `GET /api/v1/variables`
+
+Get all template variables grouped by category. Returns 197 variables across 17 categories, each with name, description, and supported suffixes (`base`, `.next`, `.last`).
+
+### `GET /api/v1/variables/samples`
+
+Get sample values for all variables for a given sport. Used for live preview in the template form.
+
+<ParamField query="sport" type="string" default="NBA">
+  Sport to generate samples for (e.g., `NBA`, `NFL`, `NHL`).
+</ParamField>
+
+### `GET /api/v1/variables/conditions`
+
+Get available conditions for conditional descriptions.
+
+<ParamField query="template_type" type="string" default="team">
+  `team` returns all conditions. `event` returns only combat sports conditions.
+</ParamField>
+
+---
+
+## Settings
+
+### `GET /api/v1/settings`
+
+Get all application settings in a single response, organized into sections.
+
+<Expandable title="Response sections">
+
+| Section | Key fields |
+|---------|------------|
+| `dispatcharr` | `enabled`, `url`, `username`, `epg_id`, `default_channel_group_id`, `default_channel_profile_ids`, `default_stream_profile_id` |
+| `lifecycle` | `channel_create_timing`, `channel_delete_timing`, `channel_pre_buffer_minutes`, `channel_post_buffer_minutes` |
+| `reconciliation` | `reconcile_on_epg_generation`, `auto_fix_orphan_teamarr`, `auto_fix_duplicates` |
+| `scheduler` | `enabled`, `interval_minutes`, `cron_expression` |
+| `epg` | `team_schedule_days_ahead`, `event_match_days_ahead`, `epg_output_days_ahead`, `epg_timezone` |
+| `durations` | Per-sport event duration defaults (basketball, football, hockey, baseball, soccer, mma, golf) |
+| `display` | `time_format`, `channel_id_format`, `tsdb_api_key` |
+| `channel_numbering` | `global_channel_mode`, `channel_numbering_mode`, `league_channel_starts` |
+| `stream_ordering` | `rules` array (type, value, priority) |
+| `feed_separation` | `enabled`, `home_terms`, `away_terms`, `detect_team_names` |
+| `update_check` | `enabled`, `notify_stable`, `notify_dev` |
+
+</Expandable>
+
+### Section-specific GET and PATCH endpoints
+
+Each settings section has its own endpoint for targeted reads and updates:
+
+| Section | GET | PATCH |
+|---------|-----|-------|
+| Dispatcharr | `GET /api/v1/settings/dispatcharr` | `PATCH /api/v1/settings/dispatcharr` |
+| Lifecycle | `GET /api/v1/settings/lifecycle` | `PATCH /api/v1/settings/lifecycle` |
+| EPG | `GET /api/v1/settings/epg` | `PATCH /api/v1/settings/epg` |
+| Display | `GET /api/v1/settings/display` | `PATCH /api/v1/settings/display` |
+| Channel numbering | `GET /api/v1/settings/channel-numbering` | `PATCH /api/v1/settings/channel-numbering` |
+| Stream ordering | `GET /api/v1/settings/stream-ordering` | `PATCH /api/v1/settings/stream-ordering` |
+| Feed separation | `GET /api/v1/settings/feed-separation` | `PATCH /api/v1/settings/feed-separation` |
+| Update check | `GET /api/v1/settings/update-check` | `PATCH /api/v1/settings/update-check` |
+| Team filter | `GET /api/v1/settings/team-filter` | `PATCH /api/v1/settings/team-filter` |
+| Emby | `GET /api/v1/settings/emby` | `PATCH /api/v1/settings/emby` |
+
+---
+
+## Cache
+
+The team and league cache (`/api/v1/cache/`) stores provider data for the Team Importer and stream matching.
+
+### `GET /api/v1/cache/status`
+
+Get cache statistics: last refresh time, league and team counts, staleness, and whether a refresh is in progress.
+
+### `POST /api/v1/cache/refresh`
+
+Trigger a full cache refresh from all providers with SSE progress streaming. Connect with `EventSource`.
+
+### `GET /api/v1/cache/refresh/status`
+
+Poll cache refresh progress (alternative to SSE).
+
+### `GET /api/v1/cache/leagues`
+
+List all available leagues.
+
+<ParamField query="sport" type="string">
+  Filter by sport (e.g., `soccer`).
+</ParamField>
+<ParamField query="provider" type="string">
+  Filter by provider (`espn`, `tsdb`, etc.).
+</ParamField>
+<ParamField query="import_only" type="boolean" default="false">
+  Return only import-enabled leagues.
+</ParamField>
+
+### `GET /api/v1/cache/teams/search`
+
+Search for teams in the cache by name.
+
+<ParamField query="q" type="string" required>
+  Search query — minimum 2 characters.
+</ParamField>
+<ParamField query="league" type="string">
+  Filter by league slug.
+</ParamField>
+<ParamField query="sport" type="string">
+  Filter by sport.
+</ParamField>
+
+### `GET /api/v1/cache/leagues/{league_slug}/teams`
+
+Get all teams for a specific league.
+
+### `GET /api/v1/cache/candidate-leagues`
+
+Find leagues where both teams exist. Used by the event matching engine.
+
+<ParamField query="team1" type="string" required>First team name.</ParamField>
+<ParamField query="team2" type="string" required>Second team name.</ParamField>
+
+### `GET /api/v1/cache/sports`
+
+Get all sport codes and their display names.
+
+---
+
+## Dispatcharr
+
+<Note>
+All Dispatcharr endpoints require Dispatcharr to be configured and reachable. They return 503 if the connection is unavailable.
+</Note>
+
+### `GET /api/v1/dispatcharr/m3u-accounts`
+
+List all M3U accounts from Dispatcharr.
+
+### `GET /api/v1/dispatcharr/m3u-accounts/{account_id}/groups`
+
+List M3U channel groups that have streams from a specific account.
+
+### `GET /api/v1/dispatcharr/m3u-accounts/{account_id}/groups/{group_id}/streams`
+
+List streams in a specific M3U group, sorted with natural ordering (ESPN+ 2 before ESPN+ 10).
+
+### `GET /api/v1/dispatcharr/channel-groups`
+
+List Dispatcharr channel groups for channel assignment.
+
+<ParamField query="exclude_m3u" type="boolean" default="true">
+  Exclude groups originating from M3U accounts.
+</ParamField>
+
+### `POST /api/v1/dispatcharr/channel-groups`
+
+Create a new channel group in Dispatcharr.
+
+<ParamField query="name" type="string" required>Group name.</ParamField>
+
+### `GET /api/v1/dispatcharr/channel-profiles`
+
+List all channel profiles from Dispatcharr.
+
+### `POST /api/v1/dispatcharr/channel-profiles`
+
+Create a new channel profile in Dispatcharr.
+
+### `GET /api/v1/dispatcharr/stream-profiles`
+
+List all stream profiles (ffmpeg, VLC, proxy, etc.) from Dispatcharr.
+
+---
+
+## Stats
+
+### `GET /api/v1/stats`
+
+Get current aggregate stats: run counts, stream matching rates, channel lifecycle stats, programme counts by type, and last 24-hour summary.
+
+### `GET /api/v1/stats/dashboard`
+
+Get stats organized for the dashboard's four quadrants: Teams, Event Groups, EPG, and Channels.
+
+### `GET /api/v1/stats/live`
+
+Get live game statistics from the EPG. Parses the stored XMLTV to calculate games today and events currently in progress.
+
+<ParamField query="epg_type" type="string">
+  Filter by `team` or `event`.
+</ParamField>
+
+### `GET /api/v1/stats/history`
+
+Get daily stats history for charting.
+
+<ParamField query="days" type="integer" default="7">
+  Number of days of history (1–90).
+</ParamField>
+
+### `GET /api/v1/stats/runs`
+
+Get recent processing runs.
+
+<ParamField query="limit" type="integer" default="50">
+  Max runs to return (1–500).
+</ParamField>
+<ParamField query="run_type" type="string">
+  Filter by run type.
+</ParamField>
+<ParamField query="status" type="string">
+  Filter by status.
+</ParamField>
+
+### `GET /api/v1/stats/runs/{run_id}`
+
+Get a specific processing run by ID.
+
+### `DELETE /api/v1/stats/runs/cleanup`
+
+Delete processing runs older than N days.
+
+<ParamField query="days" type="integer" default="30">
+  Delete runs older than this many days (1–365).
+</ParamField>
+
+### `DELETE /api/v1/stats/runs`
+
+Delete all processing run history.
+
+---
+
+## Settings — Dispatcharr connection test
+
+### `POST /api/v1/settings/dispatcharr/test`
+
+Test the Dispatcharr connection with optional credential overrides. Returns connection status, Dispatcharr version, and account/group/channel counts.
+
+```json Request body (all fields optional)
+{
+  "url": "http://dispatcharr:9999",
+  "username": "admin",
+  "password": "secret"
+}
+```
+
+<ResponseField name="success" type="boolean">Whether the connection succeeded.</ResponseField>
+<ResponseField name="version" type="string">Dispatcharr version string.</ResponseField>
+<ResponseField name="error" type="string">Error message on failure.</ResponseField>

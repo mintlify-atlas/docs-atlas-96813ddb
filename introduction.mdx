@@ -1,0 +1,77 @@
+---
+title: "Introduction"
+description: "Teamarr is a self-hosted sports EPG generator that creates rich XMLTV guides for IPTV sports channels in Dispatcharr."
+---
+
+<CardGroup cols={2}>
+  <Card title="Quick Start" icon="rocket" href="/quickstart">
+    Get Teamarr running and generate your first EPG in minutes
+  </Card>
+  <Card title="Installation" icon="docker" href="/installation">
+    Docker Compose setup, environment variables, and data persistence
+  </Card>
+  <Card title="Team Channels" icon="users" href="/teams">
+    Add teams for dedicated 24/7 channels populated with their schedule
+  </Card>
+  <Card title="Event Groups" icon="calendar" href="/event-groups">
+    Match IPTV stream groups to real sporting events dynamically
+  </Card>
+</CardGroup>
+
+## What is Teamarr?
+
+Teamarr is an add-on for [Dispatcharr](https://github.com/Dispatcharr/Dispatcharr) that generates enriched EPG for sports channels. It pulls rich sports data from providers (ESPN, TSDB, HockeyTech, MLB Stats) — schedules, venues, records, scores, standings, broadcasts, and more — and uses it to manage your IPTV sports channels in Dispatcharr.
+
+### Two EPG workflows
+
+<CardGroup cols={2}>
+  <Card title="Team-based EPG" icon="flag">
+    Persistent channels dedicated to a single team (e.g., "New York Yankees"). The channel exists 24/7 and gets populated with pregame, live game, postgame, and idle filler content from the team's schedule.
+  </Card>
+  <Card title="Event-based EPG" icon="bolt">
+    Ephemeral channels created for each game from your IPTV provider's stream groups. Teamarr matches stream names to real events and creates channels around game time, deleting them after the event ends.
+  </Card>
+</CardGroup>
+
+### How it works
+
+Your IPTV stream might say:
+```
+NFL: KC vs PHI
+```
+
+Teamarr matches it to real data and generates:
+```
+Channel: Chiefs vs Eagles - 6:30 PM ET
+EPG:     Kansas City Chiefs @ Philadelphia Eagles
+         Lincoln Financial Field, Philadelphia, PA
+         Chiefs (11-1) vs Eagles (10-2)
+         Broadcast: NBC, Peacock
+```
+
+## Key features
+
+- **330+ leagues across 13 sports** — Football, basketball, hockey, baseball, soccer (240+ leagues via ESPN discovery), cricket, lacrosse, MMA, boxing, rugby, volleyball, Australian football, and softball
+- **194 template variables** — Customize channel names and EPG with team records, scores, venues, broadcasts, standings, playoff status, and more
+- **Flexible stream matching** — Aliases, fuzzy matching, and configurable regex extractors to handle inconsistent IPTV naming
+- **Automatic Dispatcharr sync** — Creates, updates, and deletes channels with drift detection and self-healing sync
+- **Scheduled automation** — Cron-based EPG generation and channel lifecycle management
+
+## What Teamarr doesn't do
+
+<Warning>
+**Linear TV channels** — Teamarr does not support 24/7 channels like TSN, ESPN, or Sportsnet where game info lives in EPG metadata, not the stream name.
+
+**Create team channels** — Team channels are static and already exist in your IPTV provider. Teamarr only generates EPG for them.
+
+**Match incomplete stream names** — If your IPTV provider doesn't include enough information in the stream name (e.g., just "NBA 1"), Teamarr cannot match it.
+</Warning>
+
+## Stack
+
+| Layer | Technology |
+|-------|-----------|
+| Backend | Python 3.11+, FastAPI, SQLite (WAL mode) |
+| Frontend | React 19, TypeScript, Vite, Tailwind CSS v4 |
+| Providers | ESPN (primary), MLB Stats, HockeyTech, TheSportsDB |
+| Deployment | Docker, port 9195 |
